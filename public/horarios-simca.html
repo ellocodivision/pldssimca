@@ -484,6 +484,7 @@
   const MONTH_NAMES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const BASE_MONDAY = '2026-03-30';
   const WEEKDAY_BALANCE_START = '2026-10-26';
+  const MONTHLY_SHIFT_BALANCE_START = '2026-11-02';
 
   const ADVISORS = [
     { id: 'rodrigo', name: 'Rodrigo' },
@@ -1034,24 +1035,120 @@
     return sim;
   }
 
+  function balanceMonthlyShifts(weeks, throughMonth) {
+    const months = new Map();
+    weeks.forEach((week) => week.days.forEach((day) => {
+      const key = dateKey(day.date);
+      if (key < MONTHLY_SHIFT_BALANCE_START || key.slice(0, 7) > throughMonth || day.date.getDay() === 0 || day.date.getDay() === 6) return;
+      const month = key.slice(0, 7);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(day);
+    }));
+    months.forEach((days) => {
+      for (const roles of [WEEKDAY_ROLE_ORDER.slice(0, 3), WEEKDAY_ROLE_ORDER.slice(3)]) {
+        const counts = Object.fromEntries(ADVISORS.map(({ id }) => [id, roles.map(() => 0)]));
+        days.forEach((day) => ADVISORS.forEach(({ id }) => {
+          const role = roles.indexOf(day.cells[id].type);
+          if (role >= 0) counts[id][role] += 1;
+        }));
+        // Exchange shift times only between people already assigned the same
+        // kind of duty on that day. Attendance, calls and rest days stay fixed.
+        for (let iteration = 0; iteration < 500; iteration += 1) {
+          let best = null, bestDelta = 0;
+          days.forEach((day) => {
+            for (let a = 0; a < ADVISORS.length; a += 1) {
+              for (let b = a + 1; b < ADVISORS.length; b += 1) {
+                const aid = ADVISORS[a].id, bid = ADVISORS[b].id;
+                const x = roles.indexOf(day.cells[aid].type), y = roles.indexOf(day.cells[bid].type);
+                if (x < 0 || y < 0 || x === y) continue;
+                const delta = 2 * (counts[aid][y] - counts[aid][x] + counts[bid][x] - counts[bid][y]) + 4;
+                if (delta < bestDelta) { bestDelta = delta; best = { day, aid, bid, x, y }; }
+              }
+            }
+          });
+          if (!best) break;
+          const { day, aid, bid, x, y } = best;
+          [day.cells[aid], day.cells[bid]] = [day.cells[bid], day.cells[aid]];
+          counts[aid][x] -= 1; counts[aid][y] += 1;
+          counts[bid][y] -= 1; counts[bid][x] += 1;
+        }
+        // An improving exchange can require several days: intermediate people
+        // keep their totals while the two endpoints trade an excess shift.
+        for (let iteration = 0; iteration < 500; iteration += 1) {
+          let improved = false;
+          for (let x = 0; x < roles.length && !improved; x += 1) {
+            for (let y = 0; y < roles.length && !improved; y += 1) {
+              if (x === y) continue;
+              const edges = Object.fromEntries(ADVISORS.map(({ id }) => [id, []]));
+              days.forEach((day) => {
+                const from = ADVISORS.find(({ id }) => day.cells[id].type === roles[x]);
+                const to = ADVISORS.find(({ id }) => day.cells[id].type === roles[y]);
+                if (from && to) edges[from.id].push({ to: to.id, day });
+              });
+              for (const { id: source } of ADVISORS) {
+                if (counts[source][x] - counts[source][y] < 2) continue;
+                const queue = [source], paths = new Map([[source, []]]);
+                for (let q = 0; q < queue.length && !improved; q += 1) {
+                  const from = queue[q];
+                  for (const edge of edges[from]) {
+                    if (paths.has(edge.to)) continue;
+                    const path = [...paths.get(from), { from, to: edge.to, day: edge.day }];
+                    paths.set(edge.to, path); queue.push(edge.to);
+                    const delta = 2 * (counts[source][y] - counts[source][x] + counts[edge.to][x] - counts[edge.to][y]) + 4;
+                    if (delta >= 0) continue;
+                    path.forEach(({ from: a, to: b, day }) => {
+                      [day.cells[a], day.cells[b]] = [day.cells[b], day.cells[a]];
+                    });
+                    counts[source][x] -= 1; counts[source][y] += 1;
+                    counts[edge.to][y] -= 1; counts[edge.to][x] += 1;
+                    improved = true; break;
+                  }
+                }
+                if (improved) break;
+              }
+            }
+          }
+          if (!improved) break;
+        }
+      }
+    });
+  }
+
   function buildWeekSimulation(targetMonday) {
     const history = createHistory();
     const generationHistory = createHistory();
     const baseMonday = parseIsoDate(BASE_MONDAY);
-    const totalWeeks = diffWeeks(baseMonday, targetMonday);
+    const targetWeekIndex = diffWeeks(baseMonday, targetMonday);
+    const targetEnd = addDays(targetMonday, 6);
+    const monthEnd = new Date(targetEnd.getFullYear(), targetEnd.getMonth() + 1, 0);
+    const legacyWeek = dateKey(targetEnd) < MONTHLY_SHIFT_BALANCE_START;
+    const totalWeeks = legacyWeek ? targetWeekIndex : diffWeeks(baseMonday, monthEnd);
     let targetWeek = null;
     const recentWeeks = [];
+    const weeks = [];
 
     for (let weekIndex = 0; weekIndex <= totalWeeks; weekIndex += 1) {
       const weekStart = addDays(baseMonday, weekIndex * 7);
       const weekResult = buildGeneratedWeek(weekStart, history, weekIndex, recentWeeks, generationHistory);
+      weeks.push(weekResult);
       recentWeeks.push(weekResult);
       if (recentWeeks.length > 7) recentWeeks.shift();
-      if (weekIndex === totalWeeks) {
+      if (weekIndex === targetWeekIndex) {
         targetWeek = weekResult;
       }
     }
 
+    if (legacyWeek) return targetWeek;
+    balanceMonthlyShifts(weeks, dateKey(monthEnd).slice(0, 7));
+    const displayedHistory = createHistory();
+    weeks.slice(0, targetWeekIndex + 1).forEach((week) => week.days.forEach((day, d) => {
+      ADVISORS.forEach(({ id }) => {
+        const role = day.cells[id].type;
+        if (d < 5 || role === 'off') markWeeklyRole(displayedHistory, id, role, week.weekIndex, d * 10);
+        else if (d === 5) markWeekendRole(displayedHistory, id, week.weekIndex, d);
+      });
+    }));
+    targetWeek.history = displayedHistory;
     return targetWeek;
   }
 
