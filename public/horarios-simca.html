@@ -502,15 +502,15 @@
   const WEEKDAY_ROLE_ORDER = ['nineToTwo', 'elevenToFour', 'twoToSeven', 'callNineToTwo', 'callElevenToFour', 'callTwoToSeven'];
   const SHIFT_META = {
     nineToTwo: { title: 'Turno 9 a 2', short: '9 a 2', tone: 'morning' },
-    elevenToFour: { title: 'Turno 11 a 4', short: '11 a 4', tone: 'mid' },
+    elevenToFour: { title: 'Guardia Viceroy', short: 'Guardia Viceroy 13:00 a 18:00', meta: '13:00 a 18:00', tone: 'mid' },
     twoToSeven: { title: 'Turno 2 a 7', short: '2 a 7', tone: 'afternoon' },
     callNineToTwo: { title: 'Bajo llamado', short: 'Llamado 9 a 2', tone: 'call' },
-    callElevenToFour: { title: 'Bajo llamado', short: 'Llamado 11 a 4', tone: 'call' },
+    callElevenToFour: { title: 'Bajo llamado', short: 'Llamado Guardia Viceroy 13:00 a 18:00', meta: 'Guardia Viceroy · 13:00 a 18:00', tone: 'call' },
     callTwoToSeven: { title: 'Bajo llamado', short: 'Llamado 2 a 7', tone: 'call' },
     onCall: { title: 'Bajo llamado', short: 'Llamado', tone: 'call' },
     morning: { title: 'Turno 9 a 2', short: '9 a 2', tone: 'morning' },
     afternoon: { title: 'Turno 2 a 7', short: '2 a 7', tone: 'afternoon' },
-    mid: { title: 'Turno 11 a 4', short: '11 a 4', tone: 'mid' },
+    mid: { title: 'Guardia Viceroy', short: 'Guardia Viceroy 13:00 a 18:00', meta: '13:00 a 18:00', tone: 'mid' },
     off: { title: 'OFF', short: 'OFF', tone: 'off' },
     weekendSingle: { title: 'Guardia fin de semana 10 a 6', short: '10 a 6', tone: 'weekend' },
     weekendMorning: { title: 'Guardia fin de semana mañana', short: 'Guardia mañana', tone: 'weekend' },
@@ -536,10 +536,10 @@
 
   const MANUAL_SHIFT_OPTIONS = [
     { value: 'nineToTwo', label: 'Turno 9 a 2' },
-    { value: 'elevenToFour', label: 'Turno 11 a 4' },
+    { value: 'elevenToFour', label: 'Guardia Viceroy 13:00 a 18:00' },
     { value: 'twoToSeven', label: 'Turno 2 a 7' },
     { value: 'callNineToTwo', label: 'Bajo llamado 9 a 2' },
-    { value: 'callElevenToFour', label: 'Bajo llamado 11 a 4' },
+    { value: 'callElevenToFour', label: 'Bajo llamado Guardia Viceroy 13:00 a 18:00' },
     { value: 'callTwoToSeven', label: 'Bajo llamado 2 a 7' },
     { value: 'off', label: 'OFF' },
     { value: 'weekendSingle', label: 'Guardia fin de semana 10 a 6' },
@@ -603,7 +603,7 @@
     return {
       type: SHIFT_META[type] ? type : 'off',
       title: resolved.title,
-      meta: meta || ''
+      meta: resolved.meta || meta || ''
     };
   }
 
@@ -899,7 +899,7 @@
           assignedIds.add(candidate.id);
           weekState[candidate.id].callRemaining -= 1;
           const callMeta = role === 'callNineToTwo' ? '9 a 2'
-            : role === 'callElevenToFour' ? '11 a 4'
+            : role === 'callElevenToFour' ? 'Guardia Viceroy · 13:00 a 18:00'
             : role === 'callTwoToSeven' ? '2 a 7'
             : '';
           cells[candidate.id] = buildCell(role, callMeta);
@@ -1306,7 +1306,7 @@
           <div class="count-cell">
             <div class="count-stack">
               <div class="count-line"><span>9 a 2</span><strong>${counts.nineToTwo}</strong></div>
-              <div class="count-line"><span>11 a 4</span><strong>${counts.elevenToFour}</strong></div>
+              <div class="count-line"><span>Guardia Viceroy 13:00 a 18:00</span><strong>${counts.elevenToFour}</strong></div>
               <div class="count-line"><span>2 a 7</span><strong>${counts.twoToSeven}</strong></div>
               <div class="count-line"><span>Llamado</span><strong>${counts.onCall}</strong></div>
               <div class="count-line"><span>FDS</span><strong>${counts.weekend}</strong></div>
@@ -1326,7 +1326,7 @@
       return `
         <div class="mini-stat">
           <div class="k">${advisor.name}</div>
-          <div class="v">9-2: ${record.nineToTwo} · 11-4: ${record.elevenToFour} · 2-7: ${record.twoToSeven} · Llamado: ${callTotal} · OFF: ${record.off} · FDS: ${record.weekend}</div>
+          <div class="v">9-2: ${record.nineToTwo} · Guardia Viceroy (13:00 a 18:00): ${record.elevenToFour} · 2-7: ${record.twoToSeven} · Llamado: ${callTotal} · OFF: ${record.off} · FDS: ${record.weekend}</div>
         </div>
       `;
     }).join('');
