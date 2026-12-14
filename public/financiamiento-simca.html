@@ -1038,14 +1038,28 @@
   ];
   const DEVELOPMENT_RULES = {
     'CEIBA': { minDownPayment: 30, terms: [3, 5, 7] },
-    'IPANA': { minDownPayment: 30, terms: [3, 5, 7] },
-    'SERENADA': { minDownPayment: 30, terms: [3, 5, 7] },
+    'IPANA': { minDownPayment: 20, terms: [3, 5, 7] },
+    'SERENADA': { minDownPayment: 20, terms: [3, 5, 7] },
     'MARILA': { minDownPayment: 30, terms: [3, 5, 7] },
-    'COSTA CARIBE': { minDownPayment: 40, terms: [3, 5, 7] },
+    'COSTA CARIBE': { minDownPayment: 20, terms: [3, 5, 7] },
     'CRUZ CON MAR': { minDownPayment: 30, terms: [3, 5] },
     'SINGULAR JOY': { minDownPayment: 30, terms: [3] },
     'GRAN TULUM': { minDownPayment: 20, terms: [3, 5] }
   };
+  // CEIBA_VALORES DE LIBERACION.pdf: minimum down payment by unit.
+  const CEIBA_UNIT_DOWN_PAYMENTS = Object.freeze({
+    6: 58, 12: 56, 14: 49, 101: 58, 105: 62, 112: 62, 116: 54,
+    201: 56, 202: 57, 205: 61, 210: 56, 212: 61, 302: 59,
+    305: 63, 309: 53, 312: 61, 402: 57, 404: 56, 411: 56,
+    412: 60, 503: 62, 505: 65, 507: 56, 509: 53, 510: 62,
+    511: 56, 514: 56
+  });
+
+  function getCeibaUnitMinimum(unit) {
+    const key = String(unit || '').trim();
+    return /^\d+$/.test(key) ? CEIBA_UNIT_DOWN_PAYMENTS[Number(key)] : undefined;
+  }
+
   const TERM_ANNUAL_RATES = {
     3: 0.09,
     5: 0.10,
@@ -1330,6 +1344,7 @@
 
   function isHiddenDevelopmentUnit(row) {
     const development = clean(get(row, COL.DEVELOPMENT));
+    if (development === 'CEIBA') return getCeibaUnitMinimum(get(row, COL.UNIT)) === undefined;
     if (development !== 'MARILA') return false;
     return isOneBedroomRecamaras(get(row, COL.BEDROOMS));
   }
@@ -1567,6 +1582,9 @@
 
   function getMinimumDownPaymentPercent(development) {
     const dev = normalizeText(development);
+    if (dev === 'CEIBA') {
+      return getCeibaUnitMinimum(unitSelect.value) ?? Math.min(...Object.values(CEIBA_UNIT_DOWN_PAYMENTS));
+    }
     return (DEVELOPMENT_RULES[dev] && DEVELOPMENT_RULES[dev].minDownPayment) || 30;
   }
 
@@ -1603,9 +1621,11 @@
   function updateDownPaymentOptions() {
     const minPct = getMinimumDownPaymentPercent(developmentSelect.value);
     const previousValue = Number(downPaymentSelect.value) || minPct;
-    const nextValue = Math.max(minPct, previousValue);
+    const percentages = [minPct];
+    for (let pct = (Math.floor(minPct / 5) + 1) * 5; pct <= 90; pct += 5) percentages.push(pct);
+    const nextValue = percentages.find((pct) => pct >= previousValue) || minPct;
     downPaymentSelect.innerHTML = '';
-    for (let pct = minPct; pct <= 90; pct += 5) {
+    for (const pct of percentages) {
       const option = document.createElement('option');
       option.value = String(pct);
       option.textContent = `${pct}%`;
@@ -1986,13 +2006,16 @@
   developmentSelect.addEventListener('change', () => {
     balloonValues = {};
     updateTermOptions();
-    updateDownPaymentOptions();
     updateUnitOptions();
+    downPaymentSelect.value = '';
+    updateDownPaymentOptions();
     resetSelection();
   });
 
   unitSelect.addEventListener('change', () => {
     balloonValues = {};
+    downPaymentSelect.value = '';
+    updateDownPaymentOptions();
     rerender();
   });
 
